@@ -1,0 +1,112 @@
+name: CI
+
+# Runs on kennl's Forgejo runner. `ubuntu-latest` there is node:22-bookworm (Debian),
+# unprivileged, one job at a time, with internet egress on 80/443 only. The job names
+# are the commit status names the PR pipeline waits on: keep `server` and `client`.
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSER_ALLOW_SUPERUSER: '1'
+      COMPOSER_NO_INTERACTION: '1'
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Bookworm ships PHP 8.2; the server needs 8.3, so take it from deb.sury.org.
+      - name: Install PHP 8.3
+        working-directory: .
+        run: |
+          set -eu
+          curl -fsSLo /tmp/debsuryorg-archive-keyring.deb \
+            https://packages.sury.org/debsuryorg-archive-keyring.deb
+          dpkg -i /tmp/debsuryorg-archive-keyring.deb
+          echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ bookworm main" \
+            > /etc/apt/sources.list.d/php.list
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            php8.3-cli php8.3-mbstring php8.3-sqlite3 php8.3-xml php8.3-zip php8.3-curl unzip
+          php -v
+          php -m | grep -qx pdo_sqlite
+          php -m | grep -qx mbstring
+
+      - name: Install Composer
+        working-directory: .
+        run: |
+          set -eu
+          curl -fsSLo /tmp/composer.phar https://getcomposer.org/download/latest-stable/composer.phar
+          echo "$(curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar.sha256)  /tmp/composer.phar" \
+            | sha256sum -c -
+          install -m 0755 /tmp/composer.phar /usr/local/bin/composer
+          composer --version
+
+      - name: Install Rust
+        working-directory: .
+        run: |
+          set -eu
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/cargo" --version
+
+      # Generators compile from source on composer build-generators; reuse them.
+      - name: Restore the generator build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            server/vendor/elephentity/*/target
+          key: ${{ runner.os }}-eleph-generators-${{ hashFiles('server/composer.lock') }}
+          restore-keys: ${{ runner.os }}-eleph-generators-
+
+      - name: Install locked PHP dependencies
+        run: composer validate --strict && composer install --no-interaction --prefer-dist
+
+      - name: Build the Elephentity generators
+        run: composer build-generators
+
+      - name: Verify specs and generated code
+        run: |
+          composer check-generated
+          git diff --exit-code -- spec generated
+
+      - name: Server tests
+        run: composer test
+
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # The runner image already has Node 22, so only npm's download cache is restored.
+      - name: Restore the npm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-
+
+      - name: Show the Node version
+        run: node --version && npm --version
+
+      - name: Install locked npm dependencies
+        run: npm ci
+
+      - name: Client checks
+        run: npm run check
