@@ -52,3 +52,14 @@ host only needs podman or docker. Run each step from the repository root.
 
 To run the browser tests against a disposable, seeded database, use
 `scripts/test-browser.sh`.
+
+## Repository and CI
+
+The source of truth is the Forgejo repository on kennl,
+`ssh://git@kennl.loft.hsimah.com:2222/hsimah-services/listory.git`. GitHub is a
+read-only push mirror; do not push to it or open pull requests there.
+
+CI runs on Forgejo Actions from `.forgejo/workflows/ci.yml`, on pull requests to
+`master` and pushes to `master`. Its `server` and `client` jobs run the same checks as
+the definition of done in `AGENTS.md`. The browser tests (`scripts/test-browser.sh`)
+need containers, which kennl's runner does not provide, so run them locally.

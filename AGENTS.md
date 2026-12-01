@@ -140,7 +140,7 @@ and run `install` again. Do not write migrations.
 - One issue per PR, on branch `claude/issue-<n>`.
 - Commit messages use `type: description`, where type is one of `feat`, `fix`, `build`,
   `docs`, `test`, `chore` or `refactor`.
-- Never edit `.github/workflows/`. If an issue cannot be done without a workflow change,
+- Never edit `.forgejo/workflows/`. If an issue cannot be done without a workflow change,
   stop.
 
 ## Stop instead of guessing
