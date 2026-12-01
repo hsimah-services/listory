@@ -17,7 +17,12 @@ fi
 # Ensure the development image exists for both CLI and server commands.
 "$REPO/scripts/php.sh" php -v >/dev/null
 if [ "$COMMAND" != serve ]; then
-    exec "$ENGINE" run --rm -i "${USER_ARGS[@]}" -v "$REPO:/work/listory:z" -w /work/listory/server \
+    # Allocate a TTY when run from a terminal so the CLI can prompt for a password.
+    TTY_ARGS=(-i)
+    if [ -t 0 ] && [ -t 1 ]; then
+        TTY_ARGS=(-it)
+    fi
+    exec "$ENGINE" run --rm "${TTY_ARGS[@]}" "${USER_ARGS[@]}" -v "$REPO:/work/listory:z" -w /work/listory/server \
         -e LISTORY_DB=/work/listory/.standalone/listory.sqlite \
         listory-php:8.3-rust php standalone/cli.php "$COMMAND" "$@"
 fi

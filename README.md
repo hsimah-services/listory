@@ -36,7 +36,7 @@ host only needs podman or docker. Run each step from the repository root.
    scripts/dev.sh install
    ```
 
-5. Add a user. The password is read from stdin, and the role is `reader` or `editor`:
+5. Add a user. It prompts for the password (or reads it from piped stdin), and the role is `reader` or `editor`:
 
    ```sh
    scripts/dev.sh user:add alice editor
